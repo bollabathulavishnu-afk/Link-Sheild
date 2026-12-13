@@ -1,188 +1,125 @@
-# Link-Sheild
-🛡️ LinkShield – An intelligent phishing URL detection system that analyses suspicious links, identifies potential threats, generates risk scores, and helps users browse the internet more safely.
-# 🛡️ LinkShield
-### Intelligent Phishing URL Detection & Website Security System
+# LinkShield — Intelligent Phishing URL Detection & Website Security System
 
-**Think Before You Click. Verify Before You Trust.**
+> *"Think before you click. Check before you trust."*
 
-LinkShield is a proposed web-based security system designed to identify potentially malicious and phishing URLs. It analyses suspicious URL characteristics, checks domain and SSL information, and integrates external threat intelligence to generate a risk score.
-
-Our goal is to make cybersecurity simpler and more accessible by helping users identify potentially dangerous links before trusting them.
+LinkShield checks a URL before you trust it. Paste a link, and the backend validates it, extracts suspicious URL/domain signals, runs SSL, WHOIS domain-age, and optional threat-intelligence lookups concurrently, combines everything into a **0–100 risk score**, classifies it as **Safe**, **Suspicious**, or **Dangerous**, and explains *why* in plain language.
 
 ---
 
-## 🚨 Problem Statement
-
-Phishing attacks are becoming increasingly common. Attackers create fake websites that imitate trusted platforms to steal sensitive information such as passwords, banking credentials, and personal details.
-
-Traditional security approaches may not immediately identify newly created malicious websites, while manually checking URLs requires technical knowledge.
-
-**LinkShield aims to address this challenge through automated URL analysis and understandable security reports.**
-
----
-
-## 💡 Our Solution
-
-LinkShield provides a simple interface where users can submit suspicious URLs for security analysis.
-
-The system examines multiple security indicators, checks known threat databases, and generates a risk score to classify the submitted URL.
-
-### 🔍 Detection Results
-
-| Risk Score | Classification | Meaning |
-|---|---|---|
-| 0–30 | 🟢 Safe | No significant warning signs detected |
-| 31–70 | 🟡 Suspicious | Potential security risks identified |
-| 71–100 | 🔴 Dangerous | Strong indications of malicious activity |
-
-*Note: These are proposed initial scoring thresholds.*
+## Features
+- **URL Validation & Normalisation:** Allows only `http`/`https`, max length 2048, rejects control characters and invalid ports/hosts, normalises scheme/host, strips fragments.
+- **Phishing & Suspicious Domain Detection:** Length & path/subdomain depth, `@` symbol, many hyphens, `%`-encoding/punycode (`xn--`), raw IPv4/IPv6 host, brand look-alike (homoglyph substitution + Levenshtein edit distance), suspicious TLDs, urgency keywords.
+- **SSL/TLS Certificate Check:** Checks validity, expiry, hostname mismatch, and very new certificates (`< 7` days).
+- **WHOIS Domain Age Check:** Flags domains registered less than 30 days ago.
+- **Threat Intelligence (Optional):** Integrates with **URLhaus (abuse.ch)** and **VirusTotal v3** using environment variables, with graceful fallback and short TTL caching.
+- **SSRF Protection:** Resolves hostnames and blocks loopback, private, link-local, multicast, reserved, and unspecified IPv4/IPv6 addresses before any outbound check. Redirects are never followed blindly.
+- **Explainable Risk Engine:** All weights and score bands live in `backend/app/core/scoring_config.py`.
+- **Scan History & Dashboard:** SQLite via SQLAlchemy (switch to PostgreSQL via `DATABASE_URL`), search/filter by verdict, delete records, and summary counters.
+- **Clean React + Vite Frontend:** Responsive white/light-grey theme with teal (`#0E7C86`) accents and status badges only for Safe / Suspicious / Dangerous. Scanned URLs are always rendered as escaped plain text, never as clickable links.
 
 ---
 
-## ✨ Key Features
-
-- **URL Validation:** Validates submitted URLs before scanning.
-- **Phishing Detection:** Identifies common phishing patterns.
-- **Suspicious Domain Analysis:** Detects look-alike domains and unusual domain characteristics.
-- **SSL Certificate Checks:** Examines HTTPS and certificate information.
-- **Threat Intelligence:** Integrates external threat intelligence sources.
-- **Risk Scoring:** Generates a risk score between 0 and 100.
-- **Scan History:** Maintains records of previous scans.
-- **Security Dashboard:** Displays scan results and security reports.
-
----
-
-## ⚙️ How It Works
-
-LinkShield follows a seven-step detection workflow:
-
-1. **URL Submission** – User enters a suspicious website URL.
-2. **URL Validation** – Checks whether the submitted URL is valid.
-3. **Feature Extraction** – Extracts URL characteristics such as length, suspicious characters and domain information.
-4. **Threat Analysis** – Checks known malicious URLs using threat intelligence services.
-5. **Risk Calculation** – Combines security indicators to calculate a risk score.
-6. **Classification** – Categorises the URL as Safe, Suspicious or Dangerous.
-7. **Result Display** – Presents the final security report through the dashboard.
-
----
-
-## 🧠 Detection Mechanism
-
-LinkShield proposes multiple detection techniques:
-
-- URL length and structural analysis.
-- Suspicious character identification.
-- IP-based URL detection.
-- Domain age and look-alike domain analysis.
-- HTTPS and SSL certificate examination.
-- Malicious URL database verification.
-
-Combining multiple security signals helps identify potential threats beyond simple database matching.
-
----
-
-## 🏗️ System Architecture
-
+## Architecture
 ```text
-             USER
-               |
-               v
-        REACT.JS FRONTEND
-               |
-               v
-          FASTAPI BACKEND
-               |
-        -----------------
-        |               |
-        v               v
-  FEATURE EXTRACTION   THREAT INTELLIGENCE
-        |               |
-        |          VirusTotal / URLhaus
-        |               |
-        -----------------
-               |
-               v
-          RISK ENGINE
-               |
-               v
-        RISK CLASSIFICATION
-               |
-               v
-            DATABASE
-               |
-               v
-       SECURITY DASHBOARD
+React Frontend (Vite)
+  -> POST /api/scan
+FastAPI Backend
+  -> URL Validation & Normalisation
+  -> Concurrent Analysis (asyncio.gather, strict timeouts):
+       (a) Offline Lexical & Domain Feature Extraction
+       (b) External Checks (SSL, WHOIS, URLhaus, VirusTotal)
+  -> Risk Engine (0-100 capped score, verdict, plain-language reasons)
+  -> Database (SQLite / PostgreSQL via SQLAlchemy)
+  -> JSON Report -> Security Result Dashboard
 ```
 
 ---
 
-## 🛠️ Proposed Technology Stack
+## Setup & Run (Local Development)
 
-| Technology | Purpose |
-|---|---|
-| React.js | Frontend development |
-| Python | URL analysis and detection logic |
-| FastAPI | Backend API development |
-| SQLite | Initial database |
-| PostgreSQL | Scalable database option |
-| VirusTotal | Threat intelligence |
-| URLhaus | Malware URL intelligence |
-| Docker | Application deployment |
+### 1. Environment variables (optional)
+Copy `.env.example` to `.env` if you want to add API keys:
+```bash
+cp .env.example .env
+```
+Both `VIRUSTOTAL_API_KEY` and `URLHAUS_AUTH_KEY` are optional. The app works without them and clearly marks unavailable/unconfigured checks.
 
----
+### 2. Backend (FastAPI)
+```bash
+cd backend
+python -m venv .venv
+# Windows:
+.venv\Scripts\activate
+# macOS/Linux:
+source .venv/bin/activate
 
-## 🎯 Applications
+pip install -r requirements.txt
+uvicorn app.main:app --reload
+```
+- API root: `http://localhost:8000`
+- Interactive Swagger docs: `http://localhost:8000/docs`
+- Health check: `http://localhost:8000/api/health`
 
-- Educational institutions.
-- Banking security awareness.
-- Personal internet browsing.
-- Organisational cybersecurity.
-- Phishing awareness programmes.
+### 3. Frontend (React + Vite)
+In a second terminal:
+```bash
+cd frontend
+npm install
+npm run dev
+```
+Open `http://localhost:5173`. Set `VITE_API_BASE_URL` in `.env` if the backend runs on another host/port.
 
----
+### 4. Run Tests
+```bash
+cd backend
+pytest -v
+```
 
-## 🚀 Future Enhancements
-
-- Machine learning-based phishing detection.
-- Browser extension for real-time URL checking.
-- Real-time URL monitoring.
-- Dedicated mobile application.
-- Integration with additional threat intelligence sources.
-
----
-
-## ⚠️ Security Disclaimer
-
-LinkShield is intended as an additional security layer for identifying potentially malicious URLs.
-
-No URL detection system can guarantee complete protection against all phishing attacks.
-
-A Safe classification does not guarantee that a website is legitimate. Users should always exercise caution when accessing unfamiliar websites.
-
----
-
-## 👨‍💻 Team
-
-**Team 45**
-
-- Bollabathula Vishnu
-- Shaik Ayaan Ahmed
+### 5. Run with Docker Compose
+```bash
+docker compose up --build
+```
+- Frontend: `http://localhost:3000`
+- Backend API & docs: `http://localhost:8000/docs`
 
 ---
 
-## 🤝 Contributions
-
-Contributions, suggestions and improvements are welcome.
-
-If you find an issue or have an idea to improve LinkShield, feel free to open an issue or submit a pull request.
-
----
-
-## 📜 License
-
-This project is developed for educational and academic purposes.
+## API Endpoints
+| Method | Path | Description |
+|---|---|---|
+| `GET` | `/api/health` | Liveness check |
+| `POST` | `/api/scan` | Validate, analyse, score, store, and return a report |
+| `GET` | `/api/scans?limit=50&verdict=&search=` | List scan history with optional filters |
+| `GET` | `/api/scans/{id}` | Get one scan report |
+| `DELETE` | `/api/scans/{id}` | Delete a scan report |
+| `GET` | `/api/stats` | Counts of Safe / Suspicious / Dangerous scans |
 
 ---
 
-### 🛡️ LinkShield
-**Think Before You Click. Verify Before You Trust.**
+## Score Bands (Rule-Based Starting Values)
+- **0–30:** `Safe` — *No significant warning signs*
+- **31–70:** `Suspicious` — *Proceed with caution*
+- **71–100:** `Dangerous` — *Do not open*
+
+All weights are tunable in `backend/app/core/scoring_config.py`.
+
+---
+
+## Honesty Statement & Limitations
+- LinkShield is a **rule-based scoring system** and does **not** claim any accuracy percentage. Score bands are starting values meant to be tuned through testing.
+- **HTTPS alone is NOT proof of safety**; phishing websites frequently use valid HTTPS certificates.
+- If an external check (SSL, WHOIS, URLhaus, VirusTotal) fails, times out, or is blocked by SSRF protection, it is explicitly marked **`not completed`** in the report — LinkShield never treats a link as safe just because a check failed.
+- LinkShield **supports, and does not replace**, other protections such as browser safe browsing, antivirus software, MFA, and cautious user judgement.
+
+## Assumptions
+- If a user pastes a bare hostname without a scheme (e.g. `secure-login.example.net`), LinkShield normalises it with `http://` rather than assuming HTTPS is present. Any explicit scheme other than `http` or `https` is rejected.
+- `tldextract` runs in offline mode using its bundled Public Suffix List snapshot so feature extraction never stalls on network access.
+- Rate limiting and lookup caching are stored in memory (suitable for a single-process student project; replace with Redis in multi-instance production).
+- Sample test URLs use safe documentation addresses only (`example.com`, `example.net`, `192.0.2.10`, `paypa1-verify.example`).
+
+## Future Enhancements (Not Implemented Yet)
+- Machine learning classifier trained on labelled URL datasets.
+- Browser extension for automatic link warnings.
+- Real-time monitoring of watched URLs.
+- Mobile app companion.
+- Additional threat-intelligence feeds (e.g. PhishTank, OpenPhish, Google Safe Browsing).
